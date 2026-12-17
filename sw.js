@@ -1,5 +1,5 @@
-// Service worker. Bump CACHE ('financas-v1') on every release: activate deletes all other caches.
-const CACHE = 'financas-v1';
+// Service worker. Bump CACHE ('financas-v2') on every release: activate deletes all other caches.
+const CACHE = 'financas-v2';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './sw.js', './css/style.css',
   './js/money.js', './js/app.js', './js/tab-mes.js', './js/tab-caixinhas.js',
