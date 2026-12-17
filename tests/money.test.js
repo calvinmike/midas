@@ -196,6 +196,23 @@ eq(M.fixedBalance({ moves: [
   eq(M.yearSummary(M.newState(), 2026, '2027-01-05').monthsElapsed, 1);
   ok(M.yearCsv(M.newState(), 2026, '2027-01-05').includes('Sobra;0,00'));
 
+  // Imported history before startMonth: opens, counts in the average, leaves boxes alone.
+  const h = fixture();
+  const imediatoBefore = M.boxBalance(h, 'imediato', '2027-01-05');
+  eq(M.firstMonth(h), '2026-12');
+  M.monthData(h, '2026-09');
+  eq(M.firstMonth(h), '2026-12');
+  M.monthData(h, '2026-10').incomes.push({ id: 'x', kind: 'outro', name: 'Salário', amountCents: 400000, date: '2026-09-30' });
+  M.monthData(h, '2026-10').expenses.push({ id: 'y', name: 'Cartão', amountCents: 100000, categoryId: 'cartao', date: '2026-10-01' });
+  eq(M.firstMonth(h), '2026-10');
+  eq(M.boxBalance(h, 'imediato', '2027-01-05'), imediatoBefore);
+  const yh = M.yearSummary(h, 2026, '2027-01-05');
+  eq(yh.monthsElapsed, 3);
+  eq(yh.incomeByMonth[9], 400000);
+  eq(yh.expensesByMonth[9], 100000);
+  eq(M.monthSummary(h, '2026-10', '2027-01-05').closed, false);
+  eq(M.monthSummary(h, '2026-10', '2027-01-05').rolloverCents, 0);
+
   ok(M.searchEntries(s, 'alugu').some((e) => e.kind === 'conta' && e.name === 'Aluguel'));
   eq(M.searchEntries(s, '').length, 0);
   const st = fixture();

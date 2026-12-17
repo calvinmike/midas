@@ -133,6 +133,19 @@ deleteCategory(state,id)           */
     return obj;
   }
 
+  // Earliest month the user can open: startMonth, or an older month holding imported history.
+  // History months stay outside rollover (which only runs from startMonth), so boxes are untouched.
+  function firstMonth(state) {
+    let first = state.startMonth;
+    for (const ym of Object.keys(state.months)) {
+      const m = state.months[ym];
+      const used = m.salaryReceived || m.incomes.length || m.expenses.length || m.boxMoves.length ||
+        Object.keys(m.billPayments).length;
+      if (used && ym < first) first = ym;
+    }
+    return first;
+  }
+
   function monthData(state, ym) {
     if (!state.months[ym]) state.months[ym] = emptyMonth();
     return state.months[ym];
@@ -197,7 +210,7 @@ deleteCategory(state,id)           */
     const nextBill = unpaid.find((b) => b.dueDate >= today) || null;
     const overdue = unpaid.filter((b) => b.status === 'vencida');
     const apertado = saldoAtualCents < faltaPagarCents || sobraPrevistaCents < 0;
-    const closed = ym < currentYm(state, today);
+    const closed = ym < currentYm(state, today) && ym >= state.startMonth; // history months never roll over
     return {
       ym, salaryExpectedCents, salaryReceived: rec, salaryDate, extrasCents, entramCents, recebidoCents,
       bills, billsTotalCents, billsPaidCents, faltaPagarCents, expensesCents, saemCents, pagoCents,
@@ -332,7 +345,7 @@ deleteCategory(state,id)           */
     });
     for (const cat of Object.keys(byCategory)) catTotals[cat] = sum(byCategory[cat]);
     const cur = currentYm(state, today);
-    const monthsElapsed = Math.max(1, months.filter((m) => m >= state.startMonth && m <= cur).length);
+    const monthsElapsed = Math.max(1, months.filter((m) => m >= firstMonth(state) && m <= cur).length);
     return { year, months, byCategory, catCounts, catTotals, expensesByMonth, incomeByMonth, monthsElapsed };
   }
 
@@ -395,7 +408,7 @@ deleteCategory(state,id)           */
 
   const Money = {
     parseBRL, fmt, fmtPlain, addMonths, cmpYm, monthLabel, monthShort, MONTH_NAMES, lastDayOfMonth,
-    lastBusinessDay, cycleMonthOf, daysBetween, todayISO, uid, newState, migrate, monthData, catName,
+    lastBusinessDay, cycleMonthOf, daysBetween, todayISO, uid, newState, migrate, monthData, firstMonth, catName,
     normalizeCat, billsForMonth, monthSummary, realizedLeftover, currentYm, boxBalance, boxHistory,
     replayAsset, addTrade, fixedBalance, classTotals, monthSales, yearSummary, yearCsv, searchEntries,
     nameSuggestions, deleteCategory,

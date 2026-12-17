@@ -189,14 +189,14 @@
 
   // ---------- shell ----------
   function clampMonth() {
-    var lo = App.state.startMonth, hi = M().addMonths(App.currentYm(), 12);
+    var lo = M().firstMonth(App.state), hi = M().addMonths(App.currentYm(), 12);
     if (App.month < lo) App.month = lo;
     if (App.month > hi) App.month = hi;
   }
   function updateHeader() {
     var lbl = M().monthLabel(App.month);
     $('month-label').textContent = lbl.charAt(0).toUpperCase() + lbl.slice(1);
-    $('prev-month').disabled = App.month <= App.state.startMonth;
+    $('prev-month').disabled = App.month <= M().firstMonth(App.state);
     $('next-month').disabled = App.month >= M().addMonths(App.currentYm(), 12);
   }
 

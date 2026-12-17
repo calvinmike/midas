@@ -86,10 +86,10 @@ async function main() {
   // 1. install precaches the shell and calls skipWaiting
   const self = setup();
   await dispatch('install', {});
-  const v1 = await caches.open('financas-v2');
-  check(() => assert.ok(caches.store.get('financas-v2').has('http://localhost/index.html')));
-  check(() => assert.ok(caches.store.get('financas-v2').has('http://localhost/js/money.js')));
-  check(() => assert.ok(caches.store.get('financas-v2').has('http://localhost/css/style.css')));
+  const v1 = await caches.open('financas-v3');
+  check(() => assert.ok(caches.store.get('financas-v3').has('http://localhost/index.html')));
+  check(() => assert.ok(caches.store.get('financas-v3').has('http://localhost/js/money.js')));
+  check(() => assert.ok(caches.store.get('financas-v3').has('http://localhost/css/style.css')));
   check(() => assert.strictEqual(self.skipped, true));
   assert.ok(v1);
 
@@ -106,10 +106,10 @@ async function main() {
   check(() => assert.strictEqual(res3.body, 'cached http://localhost/index.html'));
 
   // 4. activate deletes an old cache and claims clients
-  await caches.open('financas-v1');
+  await caches.open('financas-v2');
   const ev4 = await dispatch('activate', {});
-  check(() => assert.ok(!caches.store.has('financas-v1')));
-  check(() => assert.ok(caches.store.has('financas-v2')));
+  check(() => assert.ok(!caches.store.has('financas-v2')));
+  check(() => assert.ok(caches.store.has('financas-v3')));
   check(() => assert.strictEqual(self.claimed, true));
   assert.ok(ev4);
 
