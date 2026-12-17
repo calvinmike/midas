@@ -240,6 +240,11 @@
       b.onclick = function () { App.goTo(b.getAttribute('data-tab')); };
     });
     if (location.protocol.indexOf('http') === 0 && 'serviceWorker' in navigator) {
+      // A new version takes over in the background: reload once so the open app shows it.
+      var hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (hadController) location.reload();
+      });
       navigator.serviceWorker.register('./sw.js').catch(function () {});
     }
     App.render();

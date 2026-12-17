@@ -1,5 +1,5 @@
-// Service worker. Bump CACHE ('financas-v3') on every release: activate deletes all other caches.
-const CACHE = 'financas-v3';
+// Service worker. Bump CACHE ('financas-v4') on every release: activate deletes all other caches.
+const CACHE = 'financas-v4';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './sw.js', './css/style.css',
   './js/money.js', './js/app.js', './js/tab-mes.js', './js/tab-caixinhas.js',
@@ -8,7 +8,7 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))));
   self.skipWaiting();
 });
 
