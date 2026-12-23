@@ -200,3 +200,19 @@ table.year-table th:first-child, table.year-table td:first-child {
   opacity: 0; pointer-events: none; transform: translate(-50%, 16px); transition: opacity 0.2s, transform 0.2s;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* Painel da carteira */
+.kpi { margin: 0; min-width: 0; }
+.grid2 { margin-bottom: 14px; }
+.kpi-value { font-size: 20px; font-weight: 700; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.card .section-title { margin: 0 0 10px; }
+.hbar-top { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.hbar .progress { margin: 4px 0 10px; }
+.cols { display: flex; gap: 4px; margin-top: 10px; }
+.col { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.col-stack { height: 110px; display: flex; flex-direction: column-reverse; }
+.col-stack span { display: block; }
+.table-wrap { overflow-x: auto; }
+.assets { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.assets th, .assets td { padding: 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--border); }
+.assets th:first-child, .assets td:first-child { text-align: left; position: sticky; left: 0; background: var(--card); font-weight: 600; }

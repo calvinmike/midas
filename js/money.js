@@ -406,7 +406,43 @@ deleteCategory(state,id)           */
     state.categories = state.categories.filter((c) => c.id !== id);
   }
 
+  // Positions at current quotes (state.carteira), falling back to cost when there is no quote.
+  function portfolio(state) {
+    const c = state.carteira || {};
+    const cot = c.cot || {}, renda = c.renda || {}, fi = c.fi || {};
+    const rows = [];
+    for (const a of state.assets) {
+      const p = replayAsset(a);
+      if (!p.qty) continue;
+      const price = cot[a.ticker] || p.pmCents;
+      rows.push({ name: a.ticker, cls: a.cls, qty: p.qty, pmCents: p.pmCents, priceCents: price, costCents: p.costCents,
+        valueCents: cot[a.ticker] ? p.qty * price : p.costCents, rendaCents: Math.round((renda[a.ticker] || 0) * p.qty) });
+    }
+    for (const f of state.fixedIncome) {
+      const bal = fixedBalance(f);
+      if (!bal) continue;
+      const x = fi[f.id] || {};
+      rows.push({ name: f.name, cls: /^Saldo/.test(f.name) ? 'CAIXA' : 'RF', qty: null, pmCents: null, priceCents: null,
+        costCents: bal, valueCents: bal + (x.ganhoCents || 0), rendaCents: x.rendaCents || 0 });
+    }
+    const total = (k) => sum(rows.map((r) => r[k]));
+    return { rows, valueCents: total('valueCents'), costCents: total('costCents'), rendaCents: total('rendaCents') };
+  }
+
+  // Replaces only the investments; budget, bills and boxes stay untouched.
+  function importCarteira(state, obj) {
+    if (!obj || obj.tipo !== 'midas-carteira' || !Array.isArray(obj.assets) || !Array.isArray(obj.fixedIncome) ||
+      !obj.carteira || !Array.isArray(obj.carteira.proventos) || !Array.isArray(obj.carteira.topAno) ||
+      !Array.isArray(obj.carteira.aportes)) throw new Error('Arquivo inválido');
+    obj.assets.forEach(replayAsset);
+    obj.fixedIncome.forEach(fixedBalance);
+    state.assets = obj.assets;
+    state.fixedIncome = obj.fixedIncome;
+    state.carteira = obj.carteira;
+  }
+
   const Money = {
+    portfolio, importCarteira,
     parseBRL, fmt, fmtPlain, addMonths, cmpYm, monthLabel, monthShort, MONTH_NAMES, lastDayOfMonth,
     lastBusinessDay, cycleMonthOf, daysBetween, todayISO, uid, newState, migrate, monthData, firstMonth, catName,
     normalizeCat, billsForMonth, monthSummary, realizedLeftover, currentYm, boxBalance, boxHistory,

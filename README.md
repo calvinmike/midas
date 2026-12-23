@@ -25,7 +25,7 @@ Nada foi publicado. Os arquivos estão prontos para subir no GitHub Pages quando
 
 ## Atualizar o app
 
-Ao alterar os arquivos, aumente a versão do cache em `sw.js` (troque `financas-v4` por `financas-v5`, etc.). Sem isso, o celular pode continuar usando a versão antiga.
+Ao alterar os arquivos, aumente a versão do cache em `sw.js` (troque `financas-v5` por `financas-v6`, etc.). Sem isso, o celular pode continuar usando a versão antiga.
 
 ## Teste de regras de dinheiro
 

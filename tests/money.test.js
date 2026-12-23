@@ -242,4 +242,18 @@ eq(M.fixedBalance({ moves: [
   eq(M.daysBetween('2026-12-15', '2026-12-20'), 5);
 }
 
+// portfolio + importCarteira (made-up data)
+{
+  const st = M.newState();
+  st.salary = { amountCents: 1, startMonth: '2026-12' };
+  const file = { tipo: 'midas-carteira', fixedIncome: [],
+    assets: [{ id: 'a', cls: 'FII', ticker: 'AAAA11', trades: [{ type: 'inicial', qty: 10, priceCents: 1000, ym: '2026-12' }] }],
+    carteira: { cot: { AAAA11: 1100 }, renda: { AAAA11: 8.5 }, proventos: [], topAno: [], aportes: [] } };
+  M.importCarteira(st, file);
+  const p = M.portfolio(st);
+  assert.deepStrictEqual([p.costCents, p.valueCents, p.rendaCents], [10000, 11000, 85]);
+  assert.strictEqual(st.salary.amountCents, 1);
+  assert.throws(() => M.importCarteira(st, { tipo: 'x' }));
+}
+
 console.log('OK ' + n + ' checks');

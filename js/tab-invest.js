@@ -78,7 +78,8 @@
       el('div', { class: 'muted', text: rp.qty + ' cotas · PM ' + M().fmt(rp.pmCents) }),
       el('div', { class: 'btn-row' },
         el('button', { class: 'btn btn-primary', text: 'Comprar', onclick: function () { tradeForm(a, 'compra'); } }),
-        el('button', { class: 'btn btn-ghost', text: 'Vender', onclick: function () { tradeForm(a, 'venda'); } })),
+        el('button', { class: 'btn btn-ghost', text: 'Vender', onclick: function () { tradeForm(a, 'venda'); } }),
+        App.state.carteira ? el('button', { class: 'btn btn-ghost', text: 'Cotação', onclick: function () { quoteForm(a); } }) : null),
       el('h3', { class: 'section-title', text: 'Lançamentos' }),
       trades,
       el('button', { class: 'btn btn-danger', text: 'Apagar ativo', onclick: function () { deleteAsset(a); } })
@@ -185,6 +186,111 @@
     });
   }
 
+  // ---------- painel ----------
+  var LABEL = { FII: 'FIIs', ACOES: 'Ações', ETF: 'Exterior', RF: 'Renda fixa', CAIXA: 'Caixa' };
+  var COLOR = { FII: 'var(--c1)', ACOES: 'var(--c2)', ETF: 'var(--c4)', RF: 'var(--c3)', CAIXA: 'var(--c9)' };
+
+  function pct(n, signed) { return (signed && n > 0 ? '+' : '') + n.toFixed(1).replace('.', ',') + '%'; }
+  function kpi(label, value, sub, cls) {
+    return el('div', { class: 'card kpi' }, el('div', { class: 'row-sub', text: label }),
+      el('div', { class: 'kpi-value ' + (cls || ''), text: value }), el('div', { class: 'row-sub', text: sub }));
+  }
+  function hbar(label, value, frac, color) {
+    return el('div', { class: 'hbar' }, el('div', { class: 'hbar-top' }, el('span', { text: label }), el('span', { text: value })),
+      el('div', { class: 'progress' }, el('span', { style: 'width:' + (frac * 100) + '%;background:' + color })));
+  }
+  // Stacked columns, last 12 entries of [month, value, value...].
+  function columns(data, colors) {
+    var last = data.slice(-12);
+    var sums = last.map(function (d) { return d.slice(1).reduce(function (a, b) { return a + b; }, 0); });
+    var max = Math.max.apply(null, sums.concat(1));
+    return el('div', { class: 'cols' }, last.map(function (d, i) {
+      var label = M().monthShort(d[0]) + ': ' + M().fmt(sums[i]);
+      return el('button', { class: 'col', 'aria-label': label, onclick: function () { App.ui.toast(label); } },
+        el('div', { class: 'col-stack' }, d.slice(1).map(function (v, j) {
+          return el('span', { style: 'height:' + (Math.max(0, v) / max * 100) + '%;background:' + colors[j] });
+        })),
+        el('small', { text: d[0].slice(5) }));
+    }));
+  }
+
+  function painel(s) {
+    var c = s.carteira, p = M().portfolio(s);
+    if (!p.costCents) return null;
+    var diff = p.valueCents - p.costCents;
+    var byCls = Object.keys(LABEL).map(function (k) {
+      return [k, p.rows.reduce(function (a, r) { return a + (r.cls === k ? r.valueCents : 0); }, 0)];
+    }).filter(function (x) { return x[1] > 0; });
+    var out = [
+      el('div', { class: 'grid2' },
+        kpi('Patrimônio', M().fmt(p.valueCents), 'aplicado ' + M().fmt(p.costCents)),
+        kpi('Variação', M().fmt(diff), pct(diff / p.costCents * 100, true) + ' sem proventos', signClass(diff)),
+        kpi('Renda/mês (est.)', M().fmt(p.rendaCents), c ? pct(p.rendaCents / c.metaCents * 100) + ' da meta' : 'sem estimativa'),
+        c ? kpi('Proventos (B3)', M().fmt(c.proventos.reduce(function (a, d) { return a + d[1] + d[2] + d[3]; }, 0)), 'até 15/10/26') : null),
+      App.ui.card(el('h3', { class: 'section-title', text: 'Alocação' }), byCls.map(function (x) {
+        return hbar(LABEL[x[0]], M().fmt(x[1]) + ' · ' + pct(x[1] / p.valueCents * 100), x[1] / p.valueCents, COLOR[x[0]]);
+      }))
+    ];
+    if (c) out.push(
+      App.ui.card(el('h3', { class: 'section-title', text: 'Proventos por mês' }),
+        el('div', { class: 'row-sub', text: 'FIIs (dourado), Ações (azul), Tesouro (laranja). Outubro só até dia 15.' }),
+        columns(c.proventos, ['var(--c1)', 'var(--c2)', 'var(--c3)'])),
+      App.ui.card(el('h3', { class: 'section-title', text: 'Quem mais pagou em 2026' }), c.topAno.map(function (t) {
+        return hbar(t[0], M().fmt(t[1]), t[1] / c.topAno[0][1], 'var(--c1)');
+      })),
+      App.ui.card(el('h3', { class: 'section-title', text: 'Compras por mês' }),
+        el('div', { class: 'row-sub', text: 'Compras menos vendas. Toque numa barra para ver o valor.' }),
+        columns(c.aportes, ['var(--c1)'])));
+    var head = ['Ativo', 'Saldo', 'Variação', 'Qtd', 'PM', 'Cotação', '% cart.', 'Renda/mês'];
+    out.push(App.ui.card(el('h3', { class: 'section-title', text: 'Meus ativos' }),
+      el('div', { class: 'table-wrap' }, el('table', { class: 'assets' },
+        el('tr', null, head.map(function (h) { return el('th', { text: h }); })),
+        p.rows.slice().sort(function (a, b) { return b.valueCents - a.valueCents; }).map(function (r) {
+          var d = r.valueCents - r.costCents;
+          return el('tr', null, el('td', { text: r.name }), el('td', { text: M().fmt(r.valueCents) }),
+            el('td', { class: signClass(d), text: pct(d / r.costCents * 100, true) }),
+            el('td', { text: r.qty == null ? '-' : r.qty }),
+            el('td', { text: r.pmCents == null ? '-' : M().fmt(r.pmCents) }),
+            el('td', { text: r.priceCents == null ? '-' : M().fmt(r.priceCents) }),
+            el('td', { text: pct(r.valueCents / p.valueCents * 100) }),
+            el('td', { text: r.rendaCents ? M().fmt(r.rendaCents) : '-' }));
+        }))),
+      c ? el('div', { class: 'row-sub', text: 'Cotações de ' + dmy(c.data) + ' (não atualizam sozinhas). Tesouro com valores de 06/12. Alguns preços médios são aproximados.' }) : null));
+    return out;
+  }
+
+  function importButton() {
+    var file = el('input', { type: 'file', accept: '.json,application/json', style: 'display:none' });
+    file.onchange = function () {
+      var f = file.files[0];
+      file.value = '';
+      if (!f) return;
+      var r = new FileReader();
+      r.onload = function () {
+        if (!App.ui.confirm('Substituir ativos e renda fixa pelos do arquivo?')) return;
+        try { M().importCarteira(App.state, JSON.parse(r.result)); }
+        catch (e) { return App.ui.toast('Arquivo inválido'); }
+        App.save();
+        App.ui.toast('Carteira importada');
+      };
+      r.readAsText(f);
+    };
+    return el('div', { class: 'btn-row' }, file,
+      el('button', { class: 'btn btn-ghost', text: 'Importar carteira', onclick: function () { file.click(); } }));
+  }
+
+  function quoteForm(a) {
+    App.ui.form({
+      title: 'Cotação de ' + a.ticker,
+      fields: [{ name: 'price', label: 'Cotação atual', type: 'money', required: true }],
+      onSubmit: function (v) {
+        if (!(v.price > 0)) return 'Valor deve ser maior que zero';
+        App.state.carteira.cot[a.ticker] = v.price;
+        App.save();
+      }
+    });
+  }
+
   // ---------- tab ----------
   App.registerTab('invest', function (box) {
     var s = App.state, t = M().classTotals(s), ms = M().monthSales(s, App.month);
@@ -223,7 +329,7 @@
         cents: M().fixedBalance(fi), onClick: function () { fixedSheet(fi); }
       });
     }) : el('div', { class: 'empty', text: 'Nenhuma renda fixa' }));
-    box.appendChild(el('div', null, carteira, vendas,
+    box.appendChild(el('div', null, painel(s) || carteira, importButton(), vendas,
       el('div', { class: 'btn-row' },
         el('button', { class: 'btn btn-primary', text: '+ Ativo', onclick: function () { assetForm(); } }),
         el('button', { class: 'btn btn-ghost', text: '+ Renda fixa', onclick: function () { fixedNewForm(); } })),
