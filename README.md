@@ -22,10 +22,12 @@ Nada foi publicado. Os arquivos estão prontos para subir no GitHub Pages quando
 
 - Os dados ficam só neste celular. Use **Ajustes > Fazer backup** com frequência e guarde o JSON em Arquivos ou iCloud.
 - Para restaurar, use **Ajustes > Restaurar** e escolha o JSON.
+- Em **Investimentos**, "Importar investimentos" lê um JSON privado e altera só os investimentos.
+- Esse JSON nunca deve ir para o repositório.
 
 ## Atualizar o app
 
-Ao alterar os arquivos, aumente a versão do cache em `sw.js` (troque `financas-v4` por `financas-v5`, etc.). Sem isso, o celular pode continuar usando a versão antiga.
+Ao alterar os arquivos, aumente a versão do cache em `sw.js` (troque `financas-v6` por `financas-v7`, etc.). Sem isso, o celular pode continuar usando a versão antiga.
 
 ## Teste de regras de dinheiro
 

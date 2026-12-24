@@ -97,6 +97,7 @@ body {
 .card-hero .progress { background: rgba(255, 255, 255, 0.15); }
 .big-number { font-size: 34px; font-weight: 700; line-height: 1.1; margin: 4px 0; font-variant-numeric: tabular-nums; }
 .hero-line { font-size: 15px; opacity: 0.8; margin-top: 6px; }
+.card-hero .muted { color: inherit; opacity: 0.8; } /* --muted is too low on the dark hero card */
 .section-title {
   font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
   color: var(--muted); margin: 22px 4px 8px;
@@ -184,13 +185,26 @@ table.year-table th:first-child, table.year-table td:first-child {
   position: sticky; left: 0; z-index: 1; background: var(--card); text-align: left;
 }
 
-/* Chart and legend */
-.chart { display: block; width: 200px; height: 200px; margin: 0 auto; }
-.chart circle { fill: none; }
+/* Chart, chips and category rows */
 .legend-item {
   display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border);
 }
-.swatch { width: 14px; height: 14px; border-radius: 4px; flex: none; background: var(--c1); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.chip {
+  min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--border);
+  background: var(--card); color: var(--text); font: inherit; font-size: 15px;
+}
+.chip.active { background: var(--gold); border-color: var(--gold); color: #1a1a1a; }
+.chart-scroll { overflow-x: auto; }
+.cat-row {
+  display: block; width: 100%; min-height: 44px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--border);
+  background: none; color: var(--text); font: inherit; text-align: left;
+}
+.cat-line { display: flex; justify-content: space-between; gap: 12px; }
+.cat-line span { min-width: 0; overflow-wrap: anywhere; }
+.cat-track { height: 8px; margin: 6px 0; border-radius: 4px; background: var(--border); overflow: hidden; }
+.cat-bar { height: 100%; border-radius: 4px; background: var(--gold); }
+.sheet-full { height: 100%; max-height: none; border-radius: 0; padding-top: calc(20px + env(safe-area-inset-top)); }
 
 /* Toast */
 .toast {

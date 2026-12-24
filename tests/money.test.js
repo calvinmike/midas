@@ -242,4 +242,202 @@ eq(M.fixedBalance({ moves: [
   eq(M.daysBetween('2026-12-15', '2026-12-20'), 5);
 }
 
+// Investments import fixtures (fake tickers and round values only).
+function invFile(extra) {
+  return Object.assign({
+    kind: 'midas-investimentos', version: 1, asOf: '2026-12-20', coverage: { from: '2026-01-01', to: '2026-12-31' },
+    assets: [
+      { ticker: 'AAA3', cls: 'ACOES', name: 'Alfa ON', about: 'Empresa fictícia', position: { qty: 100, avgCents: 1000, approx: false },
+        quote: { priceCents: 1200, date: '2026-12-19' }, estMonthlyCents: 500, ops: [{ date: '2026-03-01', side: 'compra', qty: 100, cents: 100000 }],
+        income: { before: null, events: [{ date: '2026-06-10', kind: 'dividendo', qty: 100, cents: 4000 }] } },
+      { ticker: 'BBB11', cls: 'FII', name: 'Beta FII', about: '', position: { qty: 0, avgCents: 0, approx: false }, quote: null, estMonthlyCents: null,
+        ops: [], income: { before: null, events: [] } },
+    ],
+    fixedIncome: [{ name: 'CDB Exemplo 2030', about: 'Renda fixa fictícia', position: { appliedCents: 50000 }, quote: null, estMonthlyCents: 300,
+      income: { before: null, events: [] } }],
+    incomeHist: { '2026-06': { ACOES: 4000 } },
+  }, extra);
+}
+function oneAsset(over) {
+  return invFile({ assets: [Object.assign({ ticker: 'AAA3', cls: 'ACOES', position: { qty: 0, avgCents: 0, approx: false } }, over)], fixedIncome: [], incomeHist: {} });
+}
+{
+  const old = JSON.parse(JSON.stringify(fixture()));
+  delete old.incomeHist;
+  delete old.investInfo;
+  old.assets = [{ id: 'a1', cls: 'ACOES', ticker: 'AAA3', trades: [] }];
+  const mg = M.migrate(old);
+  deq(mg.incomeHist, {});
+  eq(mg.investInfo, null);
+  deq(mg.assets[0].income, { before: null, events: [] });
+  eq(mg.assets[0].name, '');
+  eq(mg.assets[0].estMonthlyCents, null);
+  eq(M.invKey('Título Fictício+ 2099'), 'TITULOFICTICIO2099');
+  eq(M.invKey(' aaa3 '), 'AAA3');
+}
+{
+  const r1 = M.mergeInvestments(fixture(), invFile());
+  deq(r1.report.created, ['AAA3', 'BBB11', 'CDB Exemplo 2030']);
+  eq(r1.report.events, 1);
+  const r2 = M.mergeInvestments(r1.state, invFile());
+  deq(r2.state, r1.state);
+  deq(r2.report.kept, ['AAA3', 'BBB11', 'CDB Exemplo 2030']);
+  deq(r2.report.untouched, []);
+}
+{
+  const st0 = fixture();
+  st0.assets = [{ id: 'keep', cls: 'ACOES', ticker: 'aaa3', trades: [{ id: 't1', type: 'inicial', qty: 100, priceCents: 1000, ym: '2026-01' }] }];
+  const r = M.mergeInvestments(st0, invFile());
+  eq(r.state.assets.filter((a) => M.invKey(a.ticker) === 'AAA3').length, 1);
+  eq(r.state.assets[0].id, 'keep');
+  deq(r.state.assets[0].trades, st0.assets[0].trades);
+  deq(r.report.kept, ['AAA3']);
+}
+{
+  const st0 = fixture();
+  const pick = (s) => ({ salary: s.salary, bills: s.bills, months: s.months, categories: s.categories, boxes: s.boxes, setupDone: s.setupDone, startMonth: s.startMonth });
+  const before = JSON.stringify(st0);
+  const r = M.mergeInvestments(st0, invFile());
+  deq(pick(r.state), pick(st0));
+  eq(JSON.stringify(st0), before);
+}
+{
+  const r1 = M.mergeInvestments(fixture(), invFile());
+  M.addTrade(r1.state.assets[0], { type: 'compra', qty: 10, priceCents: 1100, ym: '2026-12' });
+  const r2 = M.mergeInvestments(r1.state, invFile());
+  eq(r2.state.assets[0].trades.length, 2);
+  eq(M.replayAsset(r2.state.assets[0]).qty, 110);
+}
+{
+  const lumpFile = (events) => oneAsset({ income: { before: { from: '2026-01-01', until: '2026-06-30', cents: 10000 }, events } });
+  const r1 = M.mergeInvestments(fixture(), lumpFile([{ date: '2026-03-10', kind: 'dividendo', qty: 1, cents: 4000 }]));
+  eq(M.holdings(r1.state)[0].totalCents, 10000);
+  eq(M.holdings(r1.state)[0].restCents, 6000);
+  const r2 = M.mergeInvestments(r1.state, lumpFile([{ date: '2026-03-10', kind: 'dividendo', qty: 1, cents: 4000 }, { date: '2026-05-10', kind: 'dividendo', qty: 1, cents: 6000 }]));
+  eq(M.holdings(r2.state)[0].totalCents, 10000);
+  eq(M.holdings(r2.state)[0].restCents, 0);
+}
+{
+  const ev = { date: '2026-06-10', kind: 'dividendo', qty: 100, cents: 4000 };
+  const r = M.mergeInvestments(fixture(), oneAsset({ income: { before: null, events: [ev, Object.assign({}, ev)] } }));
+  eq(M.holdings(r.state)[0].totalCents, 8000);
+}
+{
+  const r1 = M.mergeInvestments(fixture(), oneAsset({ ops: [{ date: '2026-12-15', side: 'compra', qty: 10, cents: null, prov: true }] }));
+  deq(r1.state.assets[0].ops, [{ date: '2026-12-15', side: 'compra', qty: 10, cents: null, prov: true }]);
+  const r2 = M.mergeInvestments(r1.state, oneAsset({ ops: [{ date: '2026-12-15', side: 'compra', qty: 10, cents: 1000 }] }));
+  deq(r2.state.assets[0].ops, [{ date: '2026-12-15', side: 'compra', qty: 10, cents: 1000 }]);
+}
+{
+  const r1 = M.mergeInvestments(fixture(), invFile());
+  const snap = JSON.stringify(r1.state);
+  throws(() => M.mergeInvestments(r1.state, invFile({ asOf: '2026-12-01' })));
+  throws(() => M.mergeInvestments(r1.state, invFile({ kind: 'outro' })));
+  throws(() => M.mergeInvestments(r1.state, invFile({ coverage: { from: '2026-12-31', to: '2026-01-01' } })));
+  throws(() => M.mergeInvestments(r1.state, oneAsset({ position: { qty: -1, avgCents: 0, approx: false } })));
+  throws(() => M.mergeInvestments(r1.state, oneAsset({ income: { before: null, events: [{ date: '2027-01-05', kind: 'x', qty: 1, cents: 1 }] } })));
+  eq(JSON.stringify(r1.state), snap);
+}
+{
+  const a0 = invFile().assets[0];
+  throws(() => M.mergeInvestments(fixture(), invFile({ assets: [a0, Object.assign({}, a0, { ticker: 'aaa3' })], fixedIncome: [] })));
+}
+{
+  const st0 = fixture();
+  st0.assets = [{ id: 'x1', cls: 'ACOES', ticker: 'AAA3', trades: [] }, { id: 'x2', cls: 'ACOES', ticker: 'aaa3', trades: [] }];
+  const r = M.mergeInvestments(st0, oneAsset({ position: { qty: 10, avgCents: 500, approx: false } }));
+  eq(r.state.assets.filter((a) => M.invKey(a.ticker) === 'AAA3').length, 1);
+  deq(r.report.replaced, [{ label: 'AAA3', from: 0, to: 10 }]);
+}
+{
+  const r = M.mergeInvestments(fixture(), invFile());
+  const hs = M.holdings(r.state);
+  const bbb = hs.find((h) => h.key === 'BBB11');
+  eq(bbb.sold, true);
+  eq(bbb.gainCents, null);
+  eq(bbb.gainPct, null);
+  const aaa = hs.find((h) => h.key === 'AAA3');
+  eq(aaa.gainCents, 20000);
+  eq(aaa.returnPct, 4);
+}
+{
+  const r = M.mergeInvestments(fixture(), invFile());
+  const pm = M.portfolioIncomeByMonth(r.state, '2026-06', '2026-06');
+  eq(pm[0].ACOES, 4000);
+  eq(pm[0].total, 4000);
+}
+{
+  const r = M.mergeInvestments(fixture(), invFile());
+  deq(M.migrate(JSON.parse(JSON.stringify(r.state))), r.state);
+}
+{
+  const s = fixture();
+  const tot = (arr) => arr.reduce((x, y) => x + y, 0);
+  const ys = M.yearSummary(s, 2026, '2026-12-20');
+  const ps = M.periodSummary(s, ys.months, '2026-12-20');
+  eq(ps.expensesCents, tot(ys.expensesByMonth));
+  eq(ps.incomeCents, tot(ys.incomeByMonth));
+  deq(M.periodMonths('2027-02', '3'), { months: ['2026-12', '2027-01', '2027-02'], prev: ['2026-09', '2026-10', '2026-11'] });
+  deq(M.periodMonths('2027-01', 'mes'), { months: ['2027-01'], prev: ['2026-12'] });
+  eq(M.periodMonths('2027-02', 'ano').prev[0], '2026-01');
+}
+
+{
+  const pre = [{ date: '2025-02-15', kind: 'juros', qty: 1, cents: 100 }];
+  const r1 = M.mergeInvestments(fixture(), oneAsset({ income: { from: '2025-02-15', before: null, events: pre.concat([{ date: '2026-06-10', kind: 'dividendo', qty: 1, cents: 200 }]) } }));
+  eq(r1.state.assets[0].income.events.length, 2);
+  const r2 = M.mergeInvestments(r1.state, oneAsset({ income: { before: null, events: [{ date: '2026-06-10', kind: 'dividendo', qty: 1, cents: 200 }] } }));
+  deq(r2.state.assets[0].income.events, [{ date: '2025-02-15', kind: 'juros', qty: 1, cents: 100 }, { date: '2026-06-10', kind: 'dividendo', qty: 1, cents: 200 }]);
+  const r3 = M.mergeInvestments(fixture(), oneAsset({ income: { from: '2025-02-15', before: null, events: pre.concat([{ date: '2026-06-10', kind: 'dividendo', qty: 1, cents: 200 }]) } }));
+  deq(M.mergeInvestments(r3.state, oneAsset({ income: { from: '2025-02-15', before: null, events: pre.concat([{ date: '2026-06-10', kind: 'dividendo', qty: 1, cents: 200 }]) } })).state, r3.state);
+}
+{
+  const file = oneAsset({ income: { from: '2025-02-15', before: null, events: [{ date: '2025-02-15', kind: 'juros', qty: 1, cents: 100 }] } });
+  const r1 = M.mergeInvestments(fixture(), file);
+  deq(M.mergeInvestments(r1.state, file).state, r1.state);
+  const before = JSON.parse(JSON.stringify(r1.state));
+  throws(() => M.mergeInvestments(r1.state, oneAsset({ income: { from: '2026-01-01', before: null, events: [{ date: '2025-12-31', kind: 'juros', qty: 1, cents: 100 }] } })));
+  deq(r1.state, before);
+  throws(() => M.mergeInvestments(r1.state, oneAsset({ income: { from: '2026-02-30', before: null, events: [] } })));
+  throws(() => M.mergeInvestments(r1.state, oneAsset({ income: { from: '2027-01-01', before: null, events: [] } })));
+  throws(() => M.mergeInvestments(r1.state, oneAsset({ income: { before: null, events: [{ date: '2026-06-10', kind: 'dividendo', qty: 0, cents: 100 }] } })));
+  deq(r1.state, before);
+}
+{
+  const r = M.mergeInvestments(fixture(), invFile({ assets: [], fixedIncome: [{ name: 'CDB Exemplo 2031', about: '', position: { appliedCents: 1000 }, quote: null, estMonthlyCents: null,
+    income: { from: '2025-02-15', before: null, events: [{ date: '2025-08-15', kind: 'juros', qty: 0, cents: 50 }] } }] }));
+  eq(r.state.fixedIncome.find((f) => f.name === 'CDB Exemplo 2031').income.events.length, 1);
+}
+{
+  // holdings made in the UI have the same fields as migrated ones (the Investimentos page reads them)
+  const a = M.newAsset('ETF', 'CCC11');
+  deq([a.ticker, a.cls, a.trades, a.ops, a.name, a.about, a.quote, a.snap, a.income], ['CCC11', 'ETF', [], [], '', '', null, null, { before: null, events: [] }]);
+  const f = M.newFixed('CDB Exemplo', '');
+  deq([f.name, f.maturity, f.moves, f.about, f.income], ['CDB Exemplo', '', [], '', { before: null, events: [] }]);
+}
+
+// state saved by the first portfolio panel (made-up data): nothing it showed is lost
+{
+  const s = M.newState();
+  s.assets = [{ id: 'a', cls: 'FII', ticker: 'AAAA11', trades: [{ id: 't', type: 'inicial', qty: 10, priceCents: 1000, ym: '2026-12' }] }];
+  s.fixedIncome = [{ id: 'f', name: 'Título', maturity: '', moves: [{ id: 'm', type: 'inicial', amountCents: 5000, ym: '2026-12' }] }];
+  s.carteira = { data: '2026-12-20', metaCents: 100000, cot: { AAAA11: 1100 }, renda: { AAAA11: 8.5 }, fi: { f: { ganhoCents: 700, rendaCents: 30 } },
+    proventos: [['2026-08', 100, 20, 3]], topAno: [], aportes: [['2026-08', 900], ['2026-10', 111]] };
+  const g = M.migrate(s);
+  deq(M.holdings(g).map((r) => r.valueCents), [11000, 5700]);
+  deq([g.assets[0].estMonthlyCents, g.fixedIncome[0].estMonthlyCents], [85, 30]);
+  eq(M.portfolioIncomeByMonth(g, '2026-08', '2026-08')[0].total, 123);
+  g.assets[0].quote = { priceCents: 1200, date: '2026-12-22' };
+  deq(M.migrate(JSON.parse(JSON.stringify(g))), g);
+  g.assets[0].ops = [{ date: '2026-10-05', side: 'compra', qty: 2, cents: 500 }, { date: '2026-10-06', side: 'venda', qty: 1, cents: 200 },
+    { date: '2026-10-07', side: 'compra', qty: 1, cents: null, prov: true }];
+  deq(M.netBuysByMonth(g, '2026-08', '2026-10'), [{ ym: '2026-08', cents: 900, missing: 0 }, { ym: '2026-09', cents: 0, missing: 0 }, { ym: '2026-10', cents: 300, missing: 1 }]);
+}
+{ // a quote typed after the file date survives the import
+  const f = invFile(), s = M.mergeInvestments(M.newState(), f).state;
+  const a = s.assets.find((x) => x.quote);
+  a.quote = { priceCents: 4321, date: '2099-01-01' };
+  eq(M.mergeInvestments(s, f).state.assets.find((x) => x.ticker === a.ticker).quote.priceCents, 4321);
+}
+
 console.log('OK ' + n + ' checks');

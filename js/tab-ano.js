@@ -1,21 +1,9 @@
-// Tabs 'ano' (year table + CSV export) and 'grafico' (donut, ranking, monthly bars). Loads after js/app.js.
+// Tabs 'ano' (year table + CSV export) and 'grafico' (period summary, monthly bars, categories). Loads after js/app.js.
 (function () {
   var M = window.Money;
   var App = window.App;
   var el = App.ui.el;
-  var SVG_NS = 'http://www.w3.org/2000/svg';
 
-  function svg(tag, attrs, style) {
-    var n = document.createElementNS(SVG_NS, tag);
-    Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
-    if (style) n.setAttribute('style', style);
-    return n;
-  }
-  function svgText(x, y, size, bold, str) {
-    var t = svg('text', { x: x, y: y, 'text-anchor': 'middle', 'font-size': size, 'font-weight': bold ? 700 : 400 });
-    t.textContent = str;
-    return t;
-  }
   function sumArr(a) { return a.reduce(function (x, v) { return x + v; }, 0); }
   function short(c) { return M.fmt(c).replace('R$ ', ''); }
   function year() { return Number(App.month.slice(0, 4)); }
@@ -58,62 +46,84 @@
   }
 
   // ---------- Gráfico ----------
+  var PERIODS = [
+    { value: 'mes', label: 'Mês' }, { value: 3, label: '3 meses' }, { value: 6, label: '6 meses' },
+    { value: 12, label: '12 meses' }, { value: 'ano', label: 'Ano' }
+  ];
+  var period = 'mes';
+  function dmy(iso) { return iso.split('-').reverse().join('/'); }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
   function renderGrafico(box) {
-    var s = App.state, y = year(), sum = M.yearSummary(s, y, App.today());
-    var total = sumArr(sum.expensesByMonth);
-    var cats = s.categories.filter(function (c) { return sum.catTotals[c.id] > 0; })
-      .sort(function (a, b) { return sum.catTotals[b.id] - sum.catTotals[a.id]; });
-    var colour = function (i) { return 'var(--c' + ((i % 10) + 1) + ')'; };
+    var s = App.state, t = App.today(), kind = period, anchor = App.month;
+    var pm = M.periodMonths(anchor, kind);
+    var cur = M.periodSummary(s, pm.months, t), prev = M.periodSummary(s, pm.prev, t);
+    var isMes = kind === 'mes', cycle = App.currentYm();
+    var title = isMes ? cap(M.monthLabel(anchor)) : kind === 'ano' ? anchor.slice(0, 4)
+      : M.monthShort(pm.months[0]) + ' a ' + M.monthShort(pm.months[pm.months.length - 1]);
+    var prevName = isMes ? M.monthLabel(pm.prev[0]) : kind === 'ano' ? pm.prev[0].slice(0, 4)
+      : M.monthShort(pm.prev[0]) + ' a ' + M.monthShort(pm.prev[pm.prev.length - 1]);
+    var prevShort = isMes ? M.monthShort(pm.prev[0]) : prevName;
 
-    box.appendChild(el('h2', { text: 'Despesas por categoria em ' + y }));
-    if (total === 0) {
-      box.appendChild(el('div', { class: 'empty', text: 'Sem despesas em ' + y }));
+    var hero = [
+      el('div', { class: 'muted', text: title }),
+      el('div', { class: 'big-number', text: M.fmt(cur.expensesCents) }),
+      el('div', { class: 'hero-line', text: 'Entrou ' + M.fmt(cur.incomeCents) + ' · ' +
+        (cur.leftoverCents < 0 ? 'Faltou ' + M.fmt(-cur.leftoverCents) : 'Sobrou ' + M.fmt(cur.leftoverCents)) })
+    ];
+    if (prev.hasData) {
+      var diff = cur.expensesCents - prev.expensesCents;
+      hero.push(el('div', { class: 'muted', text: diff === 0 ? 'Igual a ' + prevName
+        : M.fmt(Math.abs(diff)) + (diff > 0 ? ' a mais' : ' a menos') + ' que em ' + prevName }));
     } else {
-      // dash = share of the circle; circumference = 2*PI*R
-      var R = 15.9155, C = 2 * Math.PI * R, acc = 0;
-      var donut = svg('svg', { class: 'chart', viewBox: '0 0 42 42', role: 'img', 'aria-label': 'Despesas por categoria' });
-      cats.forEach(function (c, i) {
-        var len = sum.catTotals[c.id] / total * C;
-        donut.appendChild(svg('circle', {
-          cx: 21, cy: 21, r: R, 'stroke-width': 6,
-          'stroke-dasharray': len + ' ' + (C - len),
-          'stroke-dashoffset': C / 4 - acc
-        }, 'stroke:' + colour(i)));
-        acc += len;
-      });
-      donut.appendChild(svgText(21, 19.5, 2.5, false, 'Total'));
-      donut.appendChild(svgText(21, 23.5, 3, true, short(total)));
-      box.appendChild(el('div', { class: 'card' }, donut));
+      hero.push(el('div', { class: 'muted', text: 'Sem dados de ' + prevName + ' para comparar' }));
+    }
+    if (pm.months.indexOf(cycle) >= 0) hero.push(el('div', { class: 'muted', text: 'Período em andamento' }));
+    if (isMes) {
+      var falta = M.monthSummary(s, anchor, t).faltaPagarCents;
+      if (falta > 0) hero.push(el('div', { class: 'muted', text: 'Ainda falta pagar ' + M.fmt(falta) + ' em contas' }));
+    }
+    box.appendChild(App.ui.chips(PERIODS, kind, function (v) { period = v; App.render(); }));
+    box.appendChild(el('div', { class: 'card card-hero' }, hero));
 
-      box.appendChild(App.ui.section('Ranking', el('div', { class: 'card' }, cats.map(function (c, i) {
-        var v = sum.catTotals[c.id];
-        var pct = (v * 100 / total).toFixed(1).replace('.', ',');
-        return el('div', { class: 'legend-item' },
-          el('span', { class: 'swatch', style: 'background:' + colour(i) }),
-          el('div', { class: 'row-main' },
-            el('div', { class: 'row-title', text: c.name }),
-            el('div', { class: 'row-sub', text: pct + '% do ano · média/mês ' + M.fmt(Math.round(v / sum.monthsElapsed)) + ' · ' + sum.catCounts[c.id] + ' lançamentos' })),
-          el('div', { class: 'row-amount', text: M.fmt(v) }));
-      }))));
+    if (!isMes) {
+      var items = cur.byMonth.filter(function (b) { return b.ym >= M.firstMonth(s) && (b.expensesCents > 0 || b.ym <= cycle); })
+        .map(function (b) {
+          return { label: M.monthShort(b.ym), title: M.monthLabel(b.ym), cents: b.expensesCents,
+            onClick: function () { period = 'mes'; App.month = b.ym; App.render(); } };
+        });
+      if (items.length) box.appendChild(App.ui.section('Gastos por mês', App.ui.barChart({ items: items, label: 'Gastos por mês' })));
     }
 
-    var maxV = Math.max.apply(null, sum.incomeByMonth.concat(sum.expensesByMonth));
-    var bars;
-    if (maxV === 0) {
-      bars = el('div', { class: 'empty', text: 'Sem lançamentos neste ano' });
+    var body;
+    if (!cur.cats.length) {
+      body = el('div', { class: 'empty', text: 'Sem gastos neste período' });
     } else {
-      bars = svg('svg', { class: 'chart', viewBox: '0 0 240 124', role: 'img', 'aria-label': 'Ganhos e despesas por mês' });
-      bars.setAttribute('style', 'width:100%;height:auto');
-      sum.months.forEach(function (ym, i) {
-        var hi = sum.incomeByMonth[i] / maxV * 100, he = sum.expensesByMonth[i] / maxV * 100;
-        bars.appendChild(svg('rect', { x: i * 20 + 2, y: 100 - hi, width: 8, height: hi }, 'fill:var(--green)'));
-        bars.appendChild(svg('rect', { x: i * 20 + 10, y: 100 - he, width: 8, height: he }, 'fill:var(--red)'));
-        bars.appendChild(svgText(i * 20 + 10, 116, 7, false, M.MONTH_NAMES[i].slice(0, 3)));
-      });
-      bars = el('div', { class: 'card' }, bars,
-        el('div', { class: 'muted', text: 'Verde = ganhos, vermelho = despesas' }));
+      var max = cur.cats[0].cents;
+      body = el('div', { class: 'card' }, cur.cats.map(function (c) {
+        var pc = prev.cats.filter(function (x) { return x.id === c.id; })[0], cmp = '';
+        if (prev.hasData) {
+          if (!pc) cmp = ' · novo neste período';
+          else if (c.cents === pc.cents) cmp = ' · igual a ' + prevShort;
+          else cmp = ' · ' + M.fmt(Math.abs(c.cents - pc.cents)) + (c.cents > pc.cents ? ' a mais' : ' a menos') + ' que em ' + prevShort;
+        }
+        return el('button', { class: 'cat-row', type: 'button', onclick: function () {
+          App.ui.sheet({ title: c.name, children: [
+            el('div', { class: 'big-number', text: M.fmt(c.cents) }),
+            prev.hasData ? el('div', { class: 'muted', text: 'Em ' + prevName + ': ' + M.fmt(pc ? pc.cents : 0) }) : null,
+            cur.entries.filter(function (e) { return e.catId === c.id; }).map(function (e) {
+              return el('div', { class: 'row' },
+                el('div', { class: 'row-main' }, el('div', { class: 'row-title', text: e.name }), el('div', { class: 'row-sub', text: dmy(e.date) })),
+                el('div', { class: 'row-amount', text: M.fmt(e.cents) }));
+            })
+          ] });
+        } },
+          el('div', { class: 'cat-line' }, el('span', { text: c.name }), el('span', { class: 'row-amount', text: M.fmt(c.cents) })),
+          el('div', { class: 'cat-track' }, el('div', { class: 'cat-bar', style: 'width:' + (c.cents * 100 / max) + '%' })),
+          el('div', { class: 'row-sub', text: Math.round(c.cents * 100 / cur.expensesCents) + '% dos gastos' + cmp }));
+      }));
     }
-    box.appendChild(App.ui.section('Ganhos × despesas', bars));
+    box.appendChild(App.ui.section('Para onde foi', body));
   }
 
   App.registerTab('ano', renderAno);

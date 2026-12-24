@@ -4,6 +4,7 @@
 // App.ui: el(tag, props, ...children), form({title, fields, submitText, onSubmit, extraButtons}),
 //   close(), confirm(msg), toast(msg), row({title, sub, cents, amountClass, right, onClick}),
 //   card(...), section(title, ...), download(name, text, mime), catOptions()
+//   sheet({title, children, full}), chips(options, value, onChange), barChart({items, label, selected})
 (function () {
   'use strict';
   var KEY = 'financas.v1';
@@ -91,6 +92,65 @@
     if (a.download === undefined) window.open(url);
     else a.click();
     setTimeout(function () { a.remove(); URL.revokeObjectURL(url); }, 10000);
+  };
+
+  App.ui.sheet = function (o) {
+    var backdrop = el('div', {
+      class: 'sheet-backdrop',
+      onclick: function (e) { if (e.target === backdrop) App.ui.close(); }
+    }, el('div', { class: o.full ? 'sheet sheet-full' : 'sheet' },
+      el('h2', { text: o.title }), o.children,
+      el('div', { class: 'btn-row' }, el('button', { class: 'btn btn-ghost', text: 'Fechar', onclick: App.ui.close }))));
+    $('sheet-root').textContent = '';
+    $('sheet-root').appendChild(backdrop);
+  };
+  App.ui.chips = function (options, value, onChange) {
+    return el('div', { class: 'chips' }, options.map(function (op) {
+      var on = op.value === value;
+      return el('button', {
+        type: 'button', class: 'chip' + (on ? ' active' : ''), 'aria-pressed': on ? 'true' : 'false',
+        text: op.label, onclick: function () { onChange(op.value); }
+      });
+    }));
+  };
+  // Hand-drawn SVG bars: each column has a full-height tap target, 48 units wide.
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs, text) {
+    var n = document.createElementNS(SVG_NS, tag);
+    Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function barValue(c) {
+    if (!c) return '–';
+    if (c < 100000) return M().fmtPlain(c);
+    return String(Math.round(c / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+  App.ui.barChart = function (o) {
+    var items = o.items, n = items.length, W = 48, H = 170, BASE = 150, TOP = 40;
+    var max = Math.max.apply(null, items.map(function (it) { return it.cents; }).concat(0));
+    var svg = svgEl('svg', {
+      viewBox: '0 0 ' + n * W + ' ' + H, role: 'group', 'aria-label': o.label,
+      style: 'width:100%;min-width:' + n * W + 'px;max-width:' + n * 80 + 'px;height:auto'
+    });
+    svg.appendChild(svgEl('line', { x1: 0, x2: n * W, y1: BASE, y2: BASE, style: 'stroke:var(--border)' }));
+    items.forEach(function (it, i) {
+      var x = i * W, h = max ? it.cents / max * (BASE - TOP) : 0;
+      var g = svgEl('g', { opacity: o.selected == null || o.selected === i ? 1 : 0.55 });
+      if (h > 0) g.appendChild(svgEl('rect', { x: x + 10, y: BASE - h, width: 28, height: h, rx: 6, style: 'fill:var(--gold)' }));
+      g.appendChild(svgEl('text', { x: x + 24, y: h > 0 ? BASE - h - 6 : BASE - 6, 'text-anchor': 'middle', 'font-size': 11, style: 'fill:var(--text)' }, barValue(it.cents)));
+      g.appendChild(svgEl('text', { x: x + 24, y: 166, 'text-anchor': 'middle', 'font-size': 11, style: 'fill:var(--muted)' }, it.label));
+      var hit = svgEl('rect', { x: x, y: 0, width: W, height: H, fill: 'transparent', role: 'button', tabindex: 0, 'aria-label': it.title + ': ' + M().fmt(it.cents) });
+      if (it.onClick) {
+        hit.onclick = function () { it.onClick(); };
+        hit.onkeydown = function (e) { if (e.key === 'Enter') it.onClick(); };
+      }
+      g.appendChild(hit);
+      svg.appendChild(g);
+    });
+    var wrap = el('div', { class: 'chart-scroll' }, svg);
+    requestAnimationFrame(function () { wrap.scrollLeft = wrap.scrollWidth; });
+    return wrap;
   };
 
   App.ui.form = function (o) {
